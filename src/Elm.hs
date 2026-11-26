@@ -4,27 +4,24 @@
 
 module Elm (init', tick, tilClose) where
 
-import Control.Lens ((%~), (&), (.~), (^.), (^?))
-import Control.Monad.State
-  ( MonadIO (liftIO),
-    MonadState (get, put),
-    StateT,
-  )
-import qualified Data.Map as M
-import Data.Maybe (fromMaybe)
-import Data_ (playerRad, tiles, tilesLen, restart)
+import Data_ (playerRad, tilesLen, tiles)
 import Lib
-  ( center,
+  (
+    center,
     drawgui,
     drawplayer,
     drawtiles,
     drawmain,
     inputted,
     tolevel,
+    updenems,
   )
-import Linear (V2 (V2))
+import Types
+import Utils (getKeysDown, tilClose, _LevelData, persistent)
+
 import Raylib.Core
-  ( beginDrawing,
+  (
+    beginDrawing,
     beginMode2D,
     clearBackground,
     endDrawing,
@@ -32,17 +29,17 @@ import Raylib.Core
     getScreenHeight,
     getScreenWidth,
   )
-import Raylib.Types.Core
-  ( KeyboardKey (KeyDown, KeyLeft, KeyQ, KeyRight, KeyUp, KeyX),
-  )
+import Raylib.Types.Core (KeyboardKey (KeyDown, KeyLeft, KeyQ, KeyRight, KeyUp, KeyX))
 import Raylib.Util.Colors (lightGray, rayWhite, blue)
-import Types
+import Raylib.Core.Textures (imageResize, loadImage, loadTextureFromImage)
 
-import Utils (getKeysDown, tilClose, _LevelData, persistent)
+import Linear (V2 (V2))
+import Control.Lens ((%~), (&), (.~), (^.), (^?))
+import Control.Monad.State (MonadIO (liftIO), MonadState (get, put), StateT)
+import qualified Data.Map as M
+import Data.Maybe (fromMaybe)
 import Control.Monad ((>=>))
-import Raylib.Core.Textures
-    ( imageResize, loadImage, loadTextureFromImage )
--- import Raylib.Types (Texture)
+import Data.List ((!?))
 
 init' :: IO Model
 init' = do
@@ -72,15 +69,15 @@ sub i = do
   return $ upd i2 AEnd
 
 upd :: Model -> Action -> Model
-upd m AStart = m & (_LevelData . player . uvel .~ pure 0)
+upd m AStart = m & _LevelData.player.uvel .~ pure 0
 upd (Level _ p) (AKey KeyQ) = Select p
 upd m (AKey KeyUp) =
   m
-    & _LevelData . player . air .~ True
-    & _LevelData . player . uvel %~ (+ V2 0 if fromMaybe False $ m ^? _LevelData . player . air then 0 else -22)
-upd m (AKey KeyDown) = m & _LevelData . player . uvel %~ (+ V2 0 10)
-upd m (AKey KeyLeft) = m & _LevelData . player . uvel %~ (- V2 10 0)
-upd m (AKey KeyRight) = m & _LevelData . player . uvel %~ (+ V2 10 0)
+    & _LevelData.player.air .~ True
+    & _LevelData.player.uvel %~ (+ V2 0 if fromMaybe False $ m ^? _LevelData.player.air then 0 else -22)
+upd m (AKey KeyDown) = m & _LevelData.player.uvel %~ (+ V2 0 10)
+upd m (AKey KeyLeft) = m & _LevelData.player.uvel %~ (- V2 10 0)
+upd m (AKey KeyRight) = m & _LevelData.player.uvel %~ (+ V2 10 0)
 upd m (AKey KeyX) = Main (m ^. persistent)
 upd m AEnd = inputted m
 upd m _ = m
@@ -93,12 +90,12 @@ view' m = do
   m' <- case m of
     Level (LevelData {..}) p -> do
       clearBackground rayWhite
-      beginMode2D (center (_player ^. pos) w h)
-      case tiles _lvlnum of
+      beginMode2D (center (_player^.ppos) w h)
+      case tiles !? _lvlnum of
         Nothing -> return $ Main p
         Just x -> do
-          drawtiles x (p ^. tiletex)
-          drawplayer (_player ^. pos) (p ^. ptex)
+          drawtiles x (p^.tiletex)
+          drawplayer (_player^.ppos) (p^.ptex)
           return m
     Select p -> do
       clearBackground lightGray
