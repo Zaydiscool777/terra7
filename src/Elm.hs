@@ -14,7 +14,6 @@ import Lib
     drawmain,
     inputted,
     tolevel,
-    updenems,
   )
 import Types
 import Utils (getKeysDown, tilClose, _LevelData, persistent)

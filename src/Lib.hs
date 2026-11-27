@@ -24,23 +24,21 @@ import Raylib.Util.GUI (guiButton)
 import Control.Lens
   (Field1 (_1), Field2 (_2), Field3 (_3),
   (%~), (&), (.~), (^.),
-  iforM_, itoList, both, traversed)
+  iforM_, imapM_, itoList,
+  both, traversed)
 import Control.Monad (forM)
 import qualified Data.Map as M
-import Data.Maybe (catMaybes, listToMaybe, fromMaybe)
+import Data.Maybe (listToMaybe, fromMaybe)
 import Linear (R1 (_x), R2 (_y), V2 (V2))
-import Data.List ((!?))
+import Data.List ((!?), uncons)
 
 -- draw
 
 -- thanks to https://discord.com/users/1276891525451743295
 drawtiles :: [[Char]] -> M.Map Char Texture -> IO ()
-drawtiles t i =
-  iforM_ t \x row ->
-    iforM_ row \y i' ->
-      case M.lookup i' i of
-        Just tex -> drawTextureV tex (fromIntegral . (* tilesLen) <$> V2 x y) white
-        Nothing -> error "failed texture lookup"
+drawtiles t i = iforM_ t \x -> imapM_ \y i' -> case M.lookup i' i of
+  Just tex -> drawTextureV tex (fromIntegral . (* tilesLen) <$> V2 x y) white
+  Nothing -> error $ "failed texture lookup: " ++ show i'
 
 drawplayer :: Vector2 -> Texture -> IO ()
 drawplayer v i = drawTextureV i (v - pure playerRad) white
@@ -59,7 +57,7 @@ drawgui (w, h) = do
       }
       (Just (show (succ x)))
     return if clicked then Just x else Nothing
-  return $ listToMaybe $ catMaybes clicks
+  return $ uncons clicks >>= fst
 
 drawmain :: (Int, Int) -> IO Bool
 drawmain (w, h) = do
@@ -133,11 +131,12 @@ chlvl p l = if
 tolevel :: Int -> Persistent -> Model
 tolevel l = Level $ restart
   & lvlnum .~ l
-  & player.ppos %~ appMaybe d
+  & player.ppos %~ startPos l
   & enemies.traversed %~ updenem l
-  where
-    d = (+ pure (tilesLen / 2)) . fst . rectTo2V . intToRect
-      <$> listToMaybe [v | (v, t) <- ixtiles l, t == '3']
+
+startPos :: Int -> Vector2 -> Vector2
+startPos l = appMaybe ((+ pure (tilesLen / 2)) . fst . rectTo2V . intToRect
+  <$> listToMaybe [v | (v, t) <- ixtiles l, t == '3'])
 
 intToRect :: (Int, Int) -> Rectangle
 intToRect z =
