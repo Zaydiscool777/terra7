@@ -43,15 +43,16 @@ tiles =
       \1 11111111211 \n\
       \1             \n\
       \1        11111\n\
-      \1   4  1  3   \n\
+      \14        3   \n\
       \11111111111111"
     ]
 
 -- tiles :: Int -> Maybe [(Char, Rectangle)]
 
-playerRad, tilesLen :: Num a => a
+playerRad, tilesLen, enemRad :: Num a => a
 playerRad = 15
 tilesLen = 100
+enemRad = playerRad
 
 keysint :: [Int]
 keysint = concat [[0, 4, 5, 24, 25, 32, 39, 59, 61, 96],

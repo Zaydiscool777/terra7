@@ -22,6 +22,7 @@ makeLenses ''Enemy
 
 data Persistent = Persistent { 
   _ptex :: Texture,
+  _etex :: Texture,
   _tiletex :: Map Char Texture
 }
 makeLenses ''Persistent
@@ -44,3 +45,8 @@ data Action =
   AStart
   | AEnd
   | AKey KeyboardKey
+
+data Chlvl =
+  Next
+  | LevelsEnd
+  | Continue

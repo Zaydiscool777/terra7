@@ -7,9 +7,10 @@ module Elm (init', tick, tilClose) where
 import Data_ (playerRad, tilesLen, tiles)
 import Lib
   (
-    center,
+    centerCam,
     drawgui,
     drawplayer,
+    drawenems,
     drawtiles,
     drawmain,
     inputted,
@@ -28,7 +29,7 @@ import Raylib.Core
     getScreenHeight,
     getScreenWidth,
   )
-import Raylib.Types.Core (KeyboardKey (KeyDown, KeyLeft, KeyQ, KeyRight, KeyUp, KeyX))
+import Raylib.Types.Core (KeyboardKey (..))
 import Raylib.Util.Colors (lightGray, rayWhite, blue)
 import Raylib.Core.Textures (imageResize, loadImage, loadTextureFromImage)
 
@@ -46,16 +47,16 @@ init' = do
   img0 <- squaretexture (playerRad * 2) "./assets/ball.png"
   img1 <- squaretexture tilesLen "./assets/wall.png"
   img2 <- squaretexture tilesLen "./assets/portal.png"
-  return $
-    Main
-      Persistent
-        { _ptex = img0,
-          _tiletex =
-            M.fromList
-              [ ('1', img1),
-                ('2', img2)
-              ]
-        }
+  img3 <- squaretexture tilesLen "./assets/sportal.png"
+  return $ Main Persistent {
+    _ptex = img0,
+    _etex = img0,
+    _tiletex = M.fromList
+      [ ('1', img1),
+        ('2', img2),
+        ('3', img3)
+      ]
+  }
 
 tick :: StateT Model IO ()
 tick = get >>= liftIO . (sub >=> view') >>= put
@@ -69,15 +70,18 @@ sub i = do
 
 upd :: Model -> Action -> Model
 upd m AStart = m & _LevelData.player.uvel .~ pure 0
-upd (Level _ p) (AKey KeyQ) = Select p
-upd m (AKey KeyUp) =
+upd m (AKey KeyQ) = Select (m^.persistent)
+upd m (AKey KeyUp) = -- this one is questionable. can i move this to move?
   m
     & _LevelData.player.air .~ True
-    & _LevelData.player.uvel %~ (+ V2 0 if fromMaybe False $ m ^? _LevelData.player.air then 0 else -22)
+    & _LevelData.player.uvel %~ (+ V2 0 if fromMaybe False $ m^?_LevelData.player.air then 0 else -22)
 upd m (AKey KeyDown) = m & _LevelData.player.uvel %~ (+ V2 0 10)
 upd m (AKey KeyLeft) = m & _LevelData.player.uvel %~ (- V2 10 0)
 upd m (AKey KeyRight) = m & _LevelData.player.uvel %~ (+ V2 10 0)
 upd m (AKey KeyX) = Main (m ^. persistent)
+upd m (AKey KeyR) = case m^?_LevelData.lvlnum of -- maybe use review(#) to shorten?
+  Nothing -> m
+  Just x -> Level (tolevel x) (m^.persistent)
 upd m AEnd = inputted m
 upd m _ = m
 
@@ -89,23 +93,24 @@ view' m = do
   m' <- case m of
     Level (LevelData {..}) p -> do
       clearBackground rayWhite
-      beginMode2D (center (_player^.ppos) w h)
+      beginMode2D (centerCam (_player^.ppos) w h)
       case tiles !? _lvlnum of
         Nothing -> return $ Main p
-        Just x -> do
-          drawtiles x (p^.tiletex)
+        Just _ -> do
+          drawtiles _lvlnum (p^.tiletex)
           drawplayer (_player^.ppos) (p^.ptex)
+          drawenems (map _epos _enemies) (p^.etex)
           return m
     Select p -> do
       clearBackground lightGray
       x <- drawgui (fromIntegral w, fromIntegral h)
       return case x of
-        Just x' -> tolevel x' p
+        Just x' -> Level (tolevel x') p
         Nothing -> m
     Main p -> do
       clearBackground blue
       x <- drawmain (w, h)
-      return if x then tolevel 0 p else m
+      return if x then Level (tolevel 0) p else m
   endMode2D
   endDrawing -- presents frame to user
   return m'
