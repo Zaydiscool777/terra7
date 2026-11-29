@@ -33,13 +33,14 @@ ghc-options:
 - -Widentities
 - -Wincomplete-record-updates
 - -Wincomplete-uni-patterns
-# - -Wmissing-export-lists
+- -Wmissing-export-lists
 - -Wmissing-home-modules
 - -Wpartial-fields
 - -Wredundant-constraints
 
-- -Wno-missing-export-lists
 - -fwrite-ide-info
+
+data-dir: assets
 
 library:
   source-dirs: src
