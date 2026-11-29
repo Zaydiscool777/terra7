@@ -1,6 +1,5 @@
 module Utils where
 
-import Control.Lens (Field1 (_1), Lens', Traversal', lens)
 import Control.Monad (filterM, void)
 import Control.Monad.State
   ( MonadIO (liftIO),
@@ -9,17 +8,18 @@ import Control.Monad.State
     StateT (runStateT),
   )
 import Data.Bifunctor (first)
-import Data_ (keysint)
+import Data_
 import Linear (V2 (V2))
-import Raylib.Core (isKeyDown, windowShouldClose)
+import Raylib.Core (isKeyDown, windowShouldClose, getKeyPressed)
 import Raylib.Types.Core
-  ( KeyboardKey,
+  ( KeyboardKey (..),
     Rectangle (Rectangle),
     Vector2,
   )
 import Types
 import Control.Applicative (Alternative (..))
 import Data.Maybe (fromMaybe)
+import Control.Lens
 
 -- untilM :: Monad m => (a -> Bool) -> m a -> m a from: utility-ht
 loopUntil :: (Monad m) => (a -> Bool) -> StateT s m a -> s -> m ([a], a)
@@ -67,14 +67,22 @@ appMaybe = flip fromMaybe
 
 -- lesser utils
 
-tilClose :: StateT Model IO () -> StateT Model IO ()
+tilClose :: StateT m IO () -> StateT m IO ()
 tilClose x = void $ untilM' id (x >> liftIO windowShouldClose)
 
--- getKeysPressed :: IO [KeyboardKey]
--- getKeysPressed = untilM' (== KeyNull) getKeyPressed
+getKeysPressed :: IO [KeyboardKey]
+getKeysPressed = fst <$> untilM' (== KeyNull) getKeyPressed
 
 getKeysDown :: IO [KeyboardKey]
 getKeysDown = filterM isKeyDown (toEnum <$> keysint)
 
 rectTo2V :: Rectangle -> (Vector2, Vector2)
 rectTo2V (Rectangle x y w h) = (V2 x y, V2 (x + w) (y + h))
+
+intToRect :: (Int, Int) -> Rectangle
+intToRect z =
+  let (x', y') = (both %~ fromIntegral . (* tilesLen)) z
+  in Rectangle x' y' tilesLen tilesLen
+
+rounded :: Vector2 -> Vector2
+rounded p = (fromIntegral :: Int -> Float) . (* tilesLen) . (`div` tilesLen) . floor <$> p

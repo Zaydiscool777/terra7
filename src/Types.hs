@@ -16,7 +16,9 @@ makeLenses ''Player
 
 data Enemy = Enemy {
   _epos :: Vector2,
-  _evel :: Vector2
+  _evel :: Vector2,
+  _euvel :: Vector2,
+  _eflipt :: Int
 }
 makeLenses ''Enemy
 
@@ -34,11 +36,17 @@ data LevelData = LevelData {
 }
 makeLenses ''LevelData
 
+data LoadData = LoadData {
+  _ltiles :: [[Char]],
+  _stpos :: (Int, Int)
+}
+makeLenses ''LoadData
+makePrisms ''LoadData
+
 data Model =
   Level LevelData Persistent
   | Select Persistent
   | Main Persistent
-makeLenses ''Model
 makePrisms ''Model
 
 data Action =

@@ -46,7 +46,7 @@ library:
 
 executables:
   terra-exe:
-    main:                Main.hs
+    main: Main.hs
     source-dirs:
     - app
     - src

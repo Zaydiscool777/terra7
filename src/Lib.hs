@@ -1,22 +1,16 @@
-{-# LANGUAGE BlockArguments #-}
-{-# LANGUAGE LexicalNegation #-}
-{-# LANGUAGE MultiWayIf #-}
-{-# LANGUAGE RecordWildCards #-}
-{-# LANGUAGE ScopedTypeVariables #-}
-{-# LANGUAGE NamedFieldPuns #-}
+{-# LANGUAGE BlockArguments, LexicalNegation, MultiWayIf, RecordWildCards #-}
 
 module Lib where
 
 import Data_
 import Types
-import Utils (rectTo2V, _LevelData, appMaybe)
+import Utils
 
 import Raylib.Core.Textures as Texture (drawTextureV)
 import Raylib.Core.Text (drawText, measureText)
 import Raylib.Core.Shapes (checkCollisionRecs)
 
 import Raylib.Types.Core (Rectangle (..), Vector2)
-import Raylib.Types.Core.Camera (Camera2D (Camera2D))
 import Raylib.Types.Core.Textures as Textures (Texture)
 
 import Raylib.Util.Colors (white, black, red)
@@ -24,12 +18,11 @@ import Raylib.Util.GUI (guiButton)
 
 import Control.Lens
   (Field1 (_1), Field2 (_2), Field3 (_3),
-  (%~), (&), (.~), (^.),
-  itoList,
-  both, traversed)
-import Control.Monad (forM, forM_, guard, msum)
+  (%~), (&), (.~), (^.), (^?!),
+  itoList, traversed, ix)
+import Control.Monad (forM, forM_, msum)
 import qualified Data.Map as M
-import Data.Maybe (listToMaybe, fromMaybe)
+import Data.Maybe (fromMaybe)
 import Linear (R1 (_x), R2 (_y), V2 (V2))
 import Data.List ((!?))
 
@@ -37,8 +30,8 @@ import Data.List ((!?))
 
 -- thanks to https://discord.com/users/1276891525451743295
 drawtiles :: Int -> M.Map Char Texture -> IO ()
-drawtiles l i = forM_ (ixtiles l) \((x, y), i') -> case M.lookup i' i of
-  Just tex -> drawTextureV tex (fromIntegral . (* tilesLen) <$> V2 x y) white
+drawtiles l i = forM_ (ixtiles l) \((r, c), i') -> case M.lookup i' i of
+  Just tex -> drawTextureV tex (fromIntegral . (* tilesLen) <$> V2 r c) white
   Nothing -> return () -- error $ "failed texture lookup: " ++ show (i', x, y)
 
 drawplayer :: Vector2 -> Texture -> IO ()
@@ -47,8 +40,8 @@ drawplayer v i = drawTextureV i (v - pure playerRad) white
 drawenems :: [Vector2] -> Texture -> IO ()
 drawenems v' i = forM_ v' \v -> drawTextureV i (v - pure enemRad) red
 
-drawgui :: (Float, Float) -> IO (Maybe Int)
-drawgui (w, h) = do
+drawgui :: Vector2 -> IO (Maybe Int)
+drawgui (V2 w h) = do
   let m = length tiles
   let ah = h / fromIntegral m
   clicks <- forM [0..m - 1] \x -> do
@@ -61,24 +54,24 @@ drawgui (w, h) = do
     return if clicked then Just x else Nothing
   return (msum clicks)
 
-drawmain :: (Int, Int) -> IO Bool
-drawmain (w, h) = do
+drawmain :: Vector2 -> IO Bool
+drawmain (V2 w h) = do
   tw <- measureText "game" 240
-  drawText "game" ((w `div` 2) - (tw `div` 2)) (h `div` 6) 240 black
+  drawText "game" ((floor w `div` 2) - (tw `div` 2)) (floor h `div` 6) 240 black
   guiButton Rectangle {
     rectangle'x = 0,
-    rectangle'y = fromIntegral (h `div` 2),
-    rectangle'width = fromIntegral w,
-    rectangle'height = fromIntegral (h `div` 2)
+    rectangle'y = h / 2,
+    rectangle'width = w,
+    rectangle'height = h / 2
   } (Just "start")
 
 -- misc
 
 move :: Int -> Player -> Player
-move l Player {_ppos, _uvel, _tvel, _air} =
+move l Player {..} =
   Player {_ppos = p' + t', _uvel = V2 0 0, _tvel = t', _air = a'}
   where
-    l' = [intToRect ac | (ac, d) <- ixtiles l, d == '1']
+    l' = [intToRect ca | (ca, d) <- ixtiles l, d == '1']
     t1 = (_uvel + V2 0 1 +) $ _tvel & _x %~ (* 0.7)
     (p', t', a') = foldr block (_ppos, t1, _air) l'
 
@@ -102,12 +95,16 @@ block (Rectangle rx ry rw rh) t@(V2 px py, V2 tx ty, _) = (blockv . blockh) t
         (_1._x .~ rx + rw + pr) . (_2._x .~ 0)
       | otherwise -> id
 
-updenem :: Int -> Enemy -> Enemy -- very similar to move. can I join them?
-updenem l Enemy {_epos, _evel} = Enemy {_epos = p', _evel = v'}
+updenem :: Int -> Enemy -> Enemy -- very similar to move.
+updenem l Enemy {..} =
+  Enemy {_epos = p' + v', _evel = v', _euvel = v'', _eflipt = f}
   where
-    l' = [intToRect ca | (ca, d) <- ixtiles l, d == '1']
-    t1 = (_evel + V2 0 1 +) $ _evel & _x %~ (* 0.7)
+    l' = [intToRect ca | (ca, d) <- ixtiles l, d `elem` "15"]
+    t1 = (_euvel + V2 0 1 +) $ _evel & _x %~ (* 0.7)
     (p', v', _) = foldr block (_epos, t1, False) l'
+    flips = (v'^._x) == 0 && _eflipt == 0
+    v'' = _euvel & if flips then _x %~ negate else id
+    f = if flips then 5 else 0 `max` pred _eflipt 
 
 inputted :: Model -> Model
 inputted m@(Level (LevelData {..}) p) =
@@ -129,42 +126,28 @@ chlvl p l = if
     at_blocks = [b | b@(x, _) <- ixtiles l, (fst . rectTo2V . intToRect) x == rounded p]
 
 tolevel :: Int -> LevelData
-tolevel l = restart
-  & lvlnum .~ l
-  & player.ppos %~ startPos l
-  & enemies .~ startEnems l
+tolevel l = restart l (startPos l) (startEnems l)
 
 chkenems :: LevelData -> LevelData
 chkenems l = if any (chkenem (l^.player)) (l^.enemies) then tolevel (l^.lvlnum) else l
 
 chkenem :: Player -> Enemy -> Bool
-chkenem p' e' = checkCollisionRecs p e
+chkenem p' e' = checkCollisionRecs p e -- this doesn't check for velocity. a true one would be like block
   where
     p = let V2 px py = p'^.ppos in Rectangle px py pr pr
     e = let V2 ex ey = e'^.epos in Rectangle ex ey er er
     (pr, er) = (playerRad, enemRad)
 
-startPos :: Int -> Vector2 -> Vector2
-startPos l = appMaybe ((+ pure (tilesLen / 2)) . fst . rectTo2V . intToRect
-  <$> listToMaybe [v | (v, t) <- ixtiles l, t == '3'])
+startPos :: Int -> Vector2
+startPos l = (+ pure (tilesLen / 2)) . fst . rectTo2V . intToRect
+  $ (load^?!ix l.stpos) -- see comment on Data_.tiles
 
 startEnems :: Int -> [Enemy]
-startEnems l = do
-  (ca, d) <- ixtiles l
-  guard (d == '4')
-  let x = ((+ pure (tilesLen / 2)) . fst . rectTo2V . intToRect) ca
-  return Enemy {_epos = x, _evel = V2 5 0}
-
-centerCam :: Vector2 -> Int -> Int -> Camera2D
-centerCam v c d = Camera2D ((/ 2) . fromIntegral <$> V2 c d) v 0 1
-
-intToRect :: (Int, Int) -> Rectangle
-intToRect z =
-  let (x', y') = (both %~ fromIntegral . (* tilesLen)) z
-  in Rectangle x' y' tilesLen tilesLen
-
-rounded :: Vector2 -> Vector2
-rounded p = (fromIntegral :: Int -> Float) . (* tilesLen) . (`div` tilesLen) . floor <$> p
+startEnems l =
+  [Enemy {_epos = x, _evel = pure 0, _euvel = V2 hvel 0, _eflipt = 0} |
+  (ca, d) <- ixtiles l, d `elem` "46",
+  let x = ((+ pure (tilesLen / 2)) . fst . rectTo2V . intToRect) ca,
+  let hvel = if d == '6' then -5 else 5]
 
 ixtiles :: Int -> [((Int, Int), Char)]
 ixtiles l = [((c, a), d) |

@@ -48,6 +48,8 @@ library
 executable terra-exe
   main-is: Main.hs
   other-modules:
+      Edit
+      Pretest
       Data_
       Elm
       Lib

@@ -4,34 +4,16 @@
 
 module Elm (init', tick, tilClose) where
 
-import Data_ (playerRad, tilesLen, tiles)
+import Data_
 import Lib
-  (
-    centerCam,
-    drawgui,
-    drawplayer,
-    drawenems,
-    drawtiles,
-    drawmain,
-    inputted,
-    tolevel,
-  )
 import Types
-import Utils (getKeysDown, tilClose, _LevelData, persistent)
+import Utils
 
 import Raylib.Core
-  (
-    beginDrawing,
-    beginMode2D,
-    clearBackground,
-    endDrawing,
-    endMode2D,
-    getScreenHeight,
-    getScreenWidth,
-  )
 import Raylib.Types.Core (KeyboardKey (..))
 import Raylib.Util.Colors (lightGray, rayWhite, blue)
 import Raylib.Core.Textures (imageResize, loadImage, loadTextureFromImage)
+import Raylib.Types.Core.Camera (Camera2D (Camera2D))
 
 import Linear (V2 (V2))
 import Control.Lens ((%~), (&), (.~), (^.), (^?))
@@ -74,10 +56,10 @@ upd m (AKey KeyQ) = Select (m^.persistent)
 upd m (AKey KeyUp) = -- this one is questionable. can i move this to move?
   m
     & _LevelData.player.air .~ True
-    & _LevelData.player.uvel %~ (+ V2 0 if fromMaybe False $ m^?_LevelData.player.air then 0 else -22)
-upd m (AKey KeyDown) = m & _LevelData.player.uvel %~ (+ V2 0 10)
-upd m (AKey KeyLeft) = m & _LevelData.player.uvel %~ (- V2 10 0)
-upd m (AKey KeyRight) = m & _LevelData.player.uvel %~ (+ V2 10 0)
+    & _LevelData.player.uvel %~ (+ V2 0 if fromMaybe False $ m^?_LevelData.player.air then 0 else -playerJump)
+upd m (AKey KeyDown) = m & _LevelData.player.uvel %~ (+ V2 0 playerVel)
+upd m (AKey KeyLeft) = m & _LevelData.player.uvel %~ (- V2 playerVel 0)
+upd m (AKey KeyRight) = m & _LevelData.player.uvel %~ (+ V2 playerVel 0)
 upd m (AKey KeyX) = Main (m ^. persistent)
 upd m (AKey KeyR) = case m^?_LevelData.lvlnum of -- maybe use review(#) to shorten?
   Nothing -> m
@@ -90,10 +72,11 @@ view' m = do
   beginDrawing
   w <- getScreenWidth
   h <- getScreenHeight
+  let wh = V2 (fromIntegral w) (fromIntegral h)
   m' <- case m of
     Level (LevelData {..}) p -> do
       clearBackground rayWhite
-      beginMode2D (centerCam (_player^.ppos) w h)
+      beginMode2D (Camera2D (-(_player^.ppos)) ((/ -2) <$> wh) 0 1)
       case tiles !? _lvlnum of
         Nothing -> return $ Main p
         Just _ -> do
@@ -103,13 +86,13 @@ view' m = do
           return m
     Select p -> do
       clearBackground lightGray
-      x <- drawgui (fromIntegral w, fromIntegral h)
+      x <- drawgui wh
       return case x of
         Just x' -> Level (tolevel x') p
         Nothing -> m
     Main p -> do
       clearBackground blue
-      x <- drawmain (w, h)
+      x <- drawmain wh
       return if x then Level (tolevel 0) p else m
   endMode2D
   endDrawing -- presents frame to user
